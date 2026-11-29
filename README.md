@@ -5,65 +5,61 @@
 [![Architecture: ARM / ARM64](https://img.shields.io/badge/Arch-ARM%20%7C%20ARM64-orange.svg)]()
 [![Platform: Amlogic S905X / S905W](https://img.shields.io/badge/SoC-Amlogic%20S905X%2FS905W-red.svg)]()
 
-Production-grade, out-of-tree Linux driver for the **SmartChip S9082C / S9082xs / Tilk9082x** SDIO wireless chip (SDIO ID: `02E7:9082`), commonly integrated into millions of budget Amlogic TV boxes (S905X, S905W, S905L, S905D).
+Production-grade, out-of-tree Linux kernel driver for the **SmartChip S9082C / S9082xs / Tilk9082x** SDIO wireless chipset (SDIO ID: `02E7:9082`), widely integrated into budget Amlogic single-board computers and TV boxes (S905X, S905W, S905L, S905D).
 
 ---
 
-## 📖 The Story: Solving an 8-Year "Impossible" Mystery
+## Background & Technical Context
 
-For nearly a decade, the SmartChip S9082C was notorious in the single-board computer (SBC) and TV box communities (Armbian, CoreELEC, LibreELEC, 4PDA, Freaktab). The chip vendor never published an open-source driver—only proprietary Android 3.14 binary object blobs (`9082xs_obj.o`). 
+The SmartChip S9082C has historically lacked functional open-source Linux kernel support. Chip vendors only distributed proprietary binary object blobs (`9082xs_obj.o`) targeted at legacy Android 3.14 BSP kernels.
 
-Whenever users attempted to run Armbian or CoreELEC on devices like the **TX3 Mini**, **X96 Mini**, or **Tanix TX3**, Wi-Fi either failed to initialize or suffered from severe packet drops and authentication timeouts. The universal recommendation across developer forums was:
+When standard community distributions (such as Armbian, CoreELEC, and LibreELEC) were deployed on hardware utilizing this chipset (e.g., TX3 Mini, X96 Mini, Tanix TX3), the wireless interface either failed to initialize or experienced persistent 802.11 association timeouts and severe packet loss.
 
-> *"Buy a cheap USB Wi-Fi dongle. S9082C on mainline Linux is completely impossible."*
-
-**That myth is officially debunked.** 
-
-Through extensive reverse-engineering of the original Android binary blob, hardware tracing, and direct RF synthesis debugging, the underlying hardware anomalies have been identified, corrected, and integrated cleanly into a modern Linux kernel module.
+Through binary analysis of the vendor blob, hardware signal tracing, and RF baseband register analysis, the root causes of these failures were pinpointed to hardware-specific crystal capacitor register states and register bit inversions, allowing functional support to be implemented for modern Linux kernels.
 
 ---
 
-## 🔬 Reverse-Engineering Breakthroughs
+## Technical Analysis & Hardware Quirks
 
-The S9082C shares significant architectural heritage with the Realtek RTL8189ES/RTL8188EU family, but contains unique SmartChip hardware quirks and undocumented register behaviors:
+While the S9082C shares architectural similarities with Realtek RTL8189ES / RTL8188EU silicon, it incorporates proprietary SmartChip register behaviors that require explicit handling:
 
-1. **The Core Fix: +25 MHz Synthesizer Offset (`0x4026 = 0xac82`)**
-   - *The Symptom:* Beacons were received inconsistently, and WPA2 association failed with timeouts (`association took too long`, `ssid-not-found`) even when standing 1 meter from the AP.
-   - *The Discovery:* During baseband initialization, the crystal capacitor control register `0x4024` was leaving upper bits in an invalid state (`0xbc19`), causing the RF synthesizer frequency to lock **+25 MHz above the target 2.4 GHz channel** (e.g. Channel 11 was locking at Channel 16 frequencies).
-   - *The Solution:* Setting `rtw_write16(Adapter, 0x4026, 0xac82)` in baseband config forces the synthesizer PLL to lock on exact center frequencies with zero offset (`ch_offset = 0`).
+### 1. RF Synthesizer Frequency Offset (`0x4026 = 0xac82`)
+* **Symptom:** Inconsistent beacon reception and persistent WPA2 authentication/association timeouts (`association took too long`, `ssid-not-found`) despite high signal strength.
+* **Mechanism:** During baseband initialization, crystal capacitor control register `0x4024` left upper bits in an invalid state (`0xbc19`), causing the RF frequency synthesizer phase-locked loop (PLL) to lock **+25 MHz above the intended 2.4 GHz channel** (e.g., channel 11 locking onto channel 16 frequencies).
+* **Resolution:** Explicitly programming `rtw_write16(Adapter, 0x4026, 0xac82)` in the baseband configuration sequence forces the synthesizer PLL to lock to center frequencies with zero offset (`ch_offset = 0`).
 
-2. **Native Hardware EFUSE & Factory MAC Extraction**
-   - Reverse-engineered the 16-bit bit-reversal pattern required for S9082C EFUSE reading, allowing the driver to read the genuine factory MAC address and crystal cap calibration (`0x0c`) directly from chip OTP memory without fake MAC fallback.
+### 2. OTP EFUSE Bit-Reversal & Factory MAC Extraction
+* S9082C EFUSE OTP memory reading mandates a 16-bit bit-reversal pattern. Implementing this transformation enables direct extraction of factory-calibrated MAC addresses and crystal capacitor calibration values (`0x0c`) directly from chip OTP memory, eliminating reliance on randomized fallback MAC addresses.
 
-3. **Control Register & BSSID Bit Reversals**
-   - Corrected 32-bit register inversions in `REG_HMETFR` (`0x41cc`) and BSSID unicast filter matching (`0x4618`), fixing corrupted beacon time stamps and unicast RX drops.
+### 3. Register & BSSID Inversions
+* Corrected 32-bit register inversions in `REG_HMETFR` (`0x41cc`) and BSSID unicast filter matching (`0x4618`), preventing frame timestamp corruption and dropped unicast RX frames.
 
-4. **Integrated Dynamic Rate Adaptation (PHYDM)**
-   - Enabled real-time signal tracking and MCS rate adaptation (`rtw_s9082_disable_phydm=0`). The driver seamlessly scales between MCS0 and MCS7 based on channel RSSI.
+### 4. Dynamic Rate Adaptation (PHYDM)
+* Dynamic rate adaptation and real-time channel estimation are fully integrated (`rtw_s9082_disable_phydm=0`), allowing seamless modulation scaling between MCS0 and MCS7 based on signal quality.
 
-5. **Self-Contained Firmware**
-   - The 8051 MCU microcode (`s9082c_fw_nic`) is embedded directly into the driver source code as a C byte array (`hal/rtl8188e/hal8188e_s9082c_fw.c`). **No external firmware files in `/lib/firmware` are required.**
+### 5. Microcode Implementation
+* The 8051 MCU microcode (`s9082c_fw_nic`) is embedded as a source-level array (`hal/rtl8188e/hal8188e_s9082c_fw.c`), enabling self-contained DKMS compilation without external `/lib/firmware` dependencies.
 
 ---
 
-## ⚡ Verified Performance Benchmarks
+## Verified Benchmarks
 
-Tested on an **Amlogic S905X TV Box** running **Armbian 26.11** (Linux Kernel `6.12.117-ophub`, ARM64) connected to an AVM FRITZ!Box 7520 (WPA2-CCMP):
+Test environment: **Amlogic S905X** platform running **Armbian 26.11** (Linux kernel `6.12.117-ophub`, ARM64), associated with an AVM FRITZ!Box 7520 (WPA2-CCMP):
 
-| Metric | Result | Notes |
+| Metric | Measured Value | Details |
 | :--- | :--- | :--- |
-| **Real Throughput** | **22.0 – 25.5 MBit/s** | Sustained TCP transfer (iperf3 / curl) |
-| **PHY Rate** | **72.2 MBit/s** | 802.11n Wi-Fi 4 (20 MHz, MCS7, SGI) |
-| **Ping Latency** | **3.3 – 3.7 ms** | Average RTT to local gateway |
-| **Packet Loss** | **0.0%** | Zero dropped packets during 60s load tests |
-| **SDIO Bus** | **4-Bit @ 50 MHz** | SDIO High-Speed (200 MBit/s bus limit) |
-| **CPU Usage** | **~12–15%** | Highly efficient SDIO tasklet handling |
+| **Sustained TCP Throughput** | **22.0 – 25.5 MBit/s** | Evaluated via `iperf3` and sustained HTTP streams |
+| **PHY Rate** | **72.2 MBit/s** | 802.11n Wi-Fi 4 (20 MHz bandwidth, MCS7, SGI) |
+| **Round-Trip Latency** | **3.3 – 3.7 ms** | Average ICMP ping to default gateway |
+| **Packet Loss** | **0.0%** | Zero lost frames across 60-second saturation runs |
+| **SDIO Bus Configuration** | **4-Bit @ 50 MHz** | SDIO High-Speed mode (200 MBit/s link capacity) |
+| **CPU Utilization** | **~12–15%** | SDIO IRQ tasklet processing load |
 
 ---
 
-## 📱 Supported Devices & TV Boxes
+## Supported Hardware & Platforms
 
-The S9082C chip (identifiable via `lsmod` / `dmesg` as SDIO ID `02E7:9082`) is found in:
+The S9082C chipset (identifiable via `lsmod` / `dmesg` as SDIO ID `02E7:9082`) is commonly deployed in:
 
 * **TX3 Mini** (Amlogic S905W / S905X)
 * **X96 Mini / X96W** (Amlogic S905W)
@@ -71,17 +67,17 @@ The S9082C chip (identifiable via `lsmod` / `dmesg` as SDIO ID `02E7:9082`) is f
 * **MXQ Pro 4K** (Amlogic S905X variants)
 * **H96 Mini / H96 Pro**
 * **Sunvell T95X / T95N**
-* Any custom board or embedded device featuring the SmartChip S9082C / S9082xs module.
+* Custom embedded platforms incorporating the SmartChip S9082C / S9082xs SDIO module
 
 ---
 
-## 🚀 Installation
+## Installation & Deployment
 
 ### Option 1: DKMS Installation (Recommended)
-DKMS automatically rebuilds the driver whenever your distribution updates the Linux kernel:
+DKMS automatically rebuilds and stages the driver across kernel upgrades:
 
 ```bash
-# 1. Install prerequisites
+# 1. Install build prerequisites
 sudo apt update
 sudo apt install -y build-essential dkms git bc
 
@@ -89,17 +85,17 @@ sudo apt install -y build-essential dkms git bc
 git clone https://github.com/Neur-alx/s9082c-linux-driver.git
 cd s9082c-linux-driver
 
-# 3. Install via DKMS
+# 3. Install module via DKMS
 sudo make dkms_install
 
-# 4. Copy recommended modprobe configuration
+# 4. Deploy modprobe configuration
 sudo cp 8189es.conf /etc/modprobe.d/
 
-# 5. Load module
+# 5. Load kernel module
 sudo modprobe 8189es
 ```
 
-### Option 2: Manual Build & Install
+### Option 2: Manual Build & Installation
 
 ```bash
 cd s9082c-linux-driver
@@ -107,10 +103,10 @@ cd s9082c-linux-driver
 # Build module
 make -j$(nproc)
 
-# Install module into /lib/modules/$(uname -r)/
+# Install into /lib/modules/$(uname -r)/
 sudo make install
 
-# Copy modprobe configuration
+# Deploy modprobe configuration
 sudo cp 8189es.conf /etc/modprobe.d/
 
 # Load driver
@@ -119,23 +115,23 @@ sudo modprobe 8189es
 
 ---
 
-## ⚙️ Module Options (`/etc/modprobe.d/8189es.conf`)
+## Module Configuration (`/etc/modprobe.d/8189es.conf`)
 
-For optimal throughput and connection stability, the following options are recommended:
+For predictable latency and optimal throughput, the following parameters are recommended:
 
 ```ini
 # /etc/modprobe.d/8189es.conf
 options 8189es rtw_s9082_disable_phydm=0 rtw_power_mgnt=0
 ```
 
-* `rtw_s9082_disable_phydm=0`: Enables dynamic rate adaptation (3× throughput improvement up to 25.5 MBit/s).
-* `rtw_power_mgnt=0`: Disables aggressive power saving to ensure steady low ping (3–4 ms) and prevent drops.
+* `rtw_s9082_disable_phydm=0`: Enables real-time PHY rate adaptation.
+* `rtw_power_mgnt=0`: Disables power management states to avoid latency degradation.
 
 ---
 
-## 🔍 Verification
+## Diagnostics & Verification
 
-Once loaded, check kernel output with `dmesg`:
+Confirm successful driver initialization via `dmesg`:
 
 ```text
 Identified SmartChip S9082C / 9082xs (SDIO 02E7:9082)!
@@ -145,7 +141,7 @@ S9082C IQK done: cand=0 e94=0x100 e9c=0x0 ea4=0x100 eac=0x0
 wlan0: IPv6: ADDRCONF(NETDEV_CHANGE): link becomes ready
 ```
 
-You can now connect to your Wi-Fi network using standard networking tools (`nmcli`, `nmtui`, or `wpa_supplicant`):
+Network association can be verified with standard Linux networking utilities (`nmcli`, `iw`, or `wpa_supplicant`):
 
 ```bash
 nmcli dev wifi connect "YourSSID" password "YourPassword"
@@ -153,13 +149,24 @@ nmcli dev wifi connect "YourSSID" password "YourPassword"
 
 ---
 
-## 🤝 Contributing & Distributions
+## Mainline Linux (`rtw88`) Upstream Architecture
 
-We welcome patches, tests on other TV box models, and distribution integrations!
-If you are packaging this driver for distributions like **Armbian**, **CoreELEC**, **LibreELEC**, or **EmuELEC**, feel free to open an issue or pull request.
+While this out-of-tree repository provides immediate compatibility via DKMS, long-term upstream kernel integration points toward the mainline `rtw88` mac80211 framework (`drivers/net/wireless/realtek/rtw88/`).
+
+Key considerations for porting S9082C support into `rtw88`:
+1. **Framework Differences:** `rtw88` utilizes mac80211 for MLME, scan, and rate control, whereas vendor out-of-tree drivers maintain their own internal 802.11 state machine.
+2. **RF Synthesizer Initialization:** The `0x4026` (`0xac82`) register write must be integrated into the baseband PLL power-up sequence for the S9082C SDIO ID (`02E7:9082`).
+3. **EFUSE Transformation:** The 16-bit OTP bit-reversal routines documented in this repository provide the basis for parsing factory calibration tables within mac80211 calibration paths.
+4. **Firmware Decoupling:** For mainline acceptance, the MCU microcode blob must be packaged as an external binary file within the `linux-firmware` repository.
 
 ---
 
-## 📄 License
+## Distribution Integration & Packaging
 
-This driver is licensed under the **GNU General Public License v2.0 (GPLv2)**. See [LICENSE](LICENSE) for details.
+Contributions, validation reports on additional hardware models, and packaging files for distributions (Armbian, CoreELEC, LibreELEC, EmuELEC) are welcome via issue reports and pull requests.
+
+---
+
+## License
+
+This project is licensed under the **GNU General Public License v2.0 (GPLv2)**. Refer to [LICENSE](LICENSE) for full terms.
