@@ -48,7 +48,7 @@ static const struct sdio_device_id sdio_ids[] = {
 	{ SDIO_DEVICE(0x024c, 0xB723), .driver_data = RTL8723B},
 #endif
 #ifdef CONFIG_RTL8188E
-	{ SDIO_DEVICE(0x024c, 0x8179), .driver_data = RTL8188E},
+	/* Realtek 8189ES (024c:8179) is handled by in-tree 8189es driver; s9082c exclusively handles 02e7:9082 */
 	{ SDIO_DEVICE(0x02e7, 0x9082), .driver_data = RTL8188E},
 #endif /* CONFIG_RTL8188E */
 

@@ -89,10 +89,10 @@ cd s9082c-linux-driver
 sudo make dkms_install
 
 # 4. Deploy modprobe configuration
-sudo cp 8189es.conf /etc/modprobe.d/
+sudo cp s9082c.conf /etc/modprobe.d/
 
 # 5. Load kernel module
-sudo modprobe 8189es
+sudo modprobe s9082c
 ```
 
 ### Option 2: Manual Build & Installation
@@ -100,28 +100,28 @@ sudo modprobe 8189es
 ```bash
 cd s9082c-linux-driver
 
-# Build module
+# Build module (outputs s9082c.ko)
 make -j$(nproc)
 
 # Install into /lib/modules/$(uname -r)/
 sudo make install
 
 # Deploy modprobe configuration
-sudo cp 8189es.conf /etc/modprobe.d/
+sudo cp s9082c.conf /etc/modprobe.d/
 
 # Load driver
-sudo modprobe 8189es
+sudo modprobe s9082c
 ```
 
 ---
 
-## Module Configuration (`/etc/modprobe.d/8189es.conf`)
+## Module Configuration (`/etc/modprobe.d/s9082c.conf`)
 
 For predictable latency and optimal throughput, the following parameters are recommended:
 
 ```ini
-# /etc/modprobe.d/8189es.conf
-options 8189es rtw_s9082_disable_phydm=0 rtw_power_mgnt=0
+# /etc/modprobe.d/s9082c.conf
+options s9082c rtw_s9082_disable_phydm=0 rtw_power_mgnt=0
 ```
 
 * `rtw_s9082_disable_phydm=0`: Enables real-time PHY rate adaptation.
