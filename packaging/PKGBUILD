@@ -1,0 +1,20 @@
+# Maintainer: Neur-alx <Neur-alx@users.noreply.github.com>
+pkgname=s9082c-dkms-git
+_pkgbase=s9082c
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Standalone Linux kernel DKMS driver for SmartChip S9082C / S9082xs SDIO Wi-Fi (02E7:9082)"
+arch=('any')
+url="https://github.com/Neur-alx/s9082c-linux-driver"
+license=('GPL2')
+depends=('dkms')
+makedepends=('git')
+source=("git+https://github.com/Neur-alx/s9082c-linux-driver.git")
+sha256sums=('SKIP')
+
+package() {
+  cd "${srcdir}/s9082c-linux-driver"
+  install -dm755 "${pkgdir}/usr/src/${_pkgbase}-${pkgver}"
+  cp -r * "${pkgdir}/usr/src/${_pkgbase}-${pkgver}/"
+  install -Dm644 s9082c.conf "${pkgdir}/usr/lib/modprobe.d/s9082c.conf"
+}

@@ -73,7 +73,22 @@ The S9082C chipset (identifiable via `lsmod` / `dmesg` as SDIO ID `02E7:9082`) i
 
 ## Installation & Deployment
 
-### Option 1: DKMS Installation (Recommended)
+### Option 1: Debian / Ubuntu / Armbian Package (.deb)
+The fastest method for Debian, Ubuntu, or Armbian systems is using the prebuilt DKMS deb package:
+
+```bash
+# 1. Download latest deb package
+wget https://github.com/Neur-alx/s9082c-linux-driver/releases/download/v1.0.0/s9082c-dkms_1.0.0_all.deb
+
+# 2. Install package (automatically triggers DKMS build for current kernel)
+sudo dpkg -i s9082c-dkms_1.0.0_all.deb
+sudo apt-get install -f
+
+# 3. Load driver
+sudo modprobe s9082c
+```
+
+### Option 2: DKMS Installation from Source
 DKMS automatically rebuilds and stages the driver across kernel upgrades:
 
 ```bash
@@ -95,7 +110,16 @@ sudo cp s9082c.conf /etc/modprobe.d/
 sudo modprobe s9082c
 ```
 
-### Option 2: Manual Build & Installation
+### Option 3: Arch Linux ARM / Manjaro ARM (PKGBUILD)
+
+A standalone `PKGBUILD` is available under [`packaging/PKGBUILD`](file:///data/data/com.termux/files/home/agy_work/s9082c-linux-driver/packaging/PKGBUILD) for `makepkg`:
+
+```bash
+cd packaging
+makepkg -si
+```
+
+### Option 4: Manual Build & Installation
 
 ```bash
 cd s9082c-linux-driver
