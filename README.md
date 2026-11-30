@@ -175,7 +175,7 @@ nmcli dev wifi connect "YourSSID" password "YourPassword"
 
 ## Mainline Linux (`rtw88`) Upstream Architecture
 
-While this out-of-tree repository provides immediate compatibility via DKMS, long-term upstream kernel integration points toward the mainline `rtw88` mac80211 framework (`drivers/net/wireless/realtek/rtw88/`).
+While this out-of-tree repository provides immediate compatibility via DKMS, long-term upstream kernel integration points toward the mainline `rtw88` mac80211 framework (`drivers/net/wireless/realtek/rtw88/`). See [docs/RTW88_UPSTREAM_ROADMAP.md](docs/RTW88_UPSTREAM_ROADMAP.md) for the complete architectural roadmap and staged milestones.
 
 Key considerations for porting S9082C support into `rtw88`:
 1. **Framework Differences:** `rtw88` utilizes mac80211 for MLME, scan, and rate control, whereas vendor out-of-tree drivers maintain their own internal 802.11 state machine.
