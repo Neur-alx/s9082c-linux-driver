@@ -1,0 +1,57 @@
+name: Armbian Meson64 DKMS Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  dkms-build:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [current, edge]
+
+    steps:
+      - name: Checkout driver
+        uses: actions/checkout@v4
+
+      - name: Add Armbian APT repository
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl gpg ca-certificates dkms bc build-essential kmod flex bison libssl-dev libelf-dev
+          curl -fsSL https://apt.armbian.com/armbian.key | sudo gpg --dearmor --yes --output /usr/share/keyrings/armbian.gpg
+          echo "deb [signed-by=/usr/share/keyrings/armbian.gpg] http://apt.armbian.com noble main noble-utils" | sudo tee /etc/apt/sources.list.d/armbian.list
+          sudo apt-get update
+
+      - name: Install Armbian meson64 headers (${{ matrix.branch }})
+        run: |
+          sudo apt-get install -y "linux-headers-${{ matrix.branch }}-meson64"
+          KVER=$(ls /lib/modules | grep "${{ matrix.branch }}-meson64" | head -n1)
+          echo "KVER=${KVER}" >> "$GITHUB_ENV"
+          echo "Detected kernel headers: ${KVER}"
+
+      - name: Build module via DKMS
+        run: |
+          VER=$(awk -F'=' '/^PACKAGE_VERSION=/{gsub(/"/,"",$2); print $2}' dkms.conf)
+          PKG=$(awk -F'=' '/^PACKAGE_NAME=/{gsub(/"/,"",$2); print $2}' dkms.conf)
+          echo "Testing DKMS package ${PKG}/${VER} against ${KVER}"
+          sudo rm -rf "/usr/src/${PKG}-${VER}"
+          sudo mkdir -p "/usr/src/${PKG}-${VER}"
+          sudo cp -a . "/usr/src/${PKG}-${VER}/"
+          sudo dkms add -m "${PKG}" -v "${VER}"
+          if ! sudo dkms build -m "${PKG}" -v "${VER}" -k "${KVER}"; then
+            echo "=== DKMS make.log ==="
+            cat "/var/lib/dkms/${PKG}/${VER}/build/make.log" || true
+            exit 1
+          fi
+
+      - name: Verify built kernel module
+        run: |
+          KO=$(find /var/lib/dkms -name "s9082c.ko*" | head -n1)
+          test -n "${KO}" || (echo "ERROR: s9082c.ko was NOT built!" && exit 1)
+          echo "Built artifact: ${KO}"
+          modinfo "${KO}"
