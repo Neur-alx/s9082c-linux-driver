@@ -2305,7 +2305,7 @@ uninstall:
 	/sbin/depmod -a ${KVER}
 
 DKMS_NAME ?= $(MODULE_NAME)
-DKMS_VER ?= 1.0.1
+DKMS_VER ?= 1.1.0
 
 dkms_install:
 	@echo "Installing $(DKMS_NAME) via DKMS..."
