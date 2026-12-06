@@ -288,7 +288,6 @@ _HAL_INTFS_FILES +=	hal/$(RTL871X)/$(RTL871X)_hal_init.o \
 			hal/$(RTL871X)/$(RTL871X)_cmd.o \
 			hal/$(RTL871X)/hal8188e_s_fw.o \
 			hal/$(RTL871X)/hal8188e_t_fw.o \
-			hal/$(RTL871X)/hal8188e_s9082c_fw.o \
 			hal/$(RTL871X)/hal8188e_s9082c_tables.o \
 			hal/$(RTL871X)/$(HCI_NAME)/$(HCI_NAME)_halinit.o \
 			hal/$(RTL871X)/$(HCI_NAME)/rtl$(MODULE_NAME)_led.o \
