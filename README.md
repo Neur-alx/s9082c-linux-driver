@@ -149,6 +149,9 @@ sudo cp s9082c.conf /etc/modprobe.d/
 sudo modprobe s9082c
 ```
 
+### Option 5: Android 9 (Linux 4.9.y ARM32)
+For Amlogic Android 9 targets running vendor `4.9.y` (`armeabi-v7a`) kernels, see [docs/ANDROID_SLIMBOX_4.9.md](docs/ANDROID_SLIMBOX_4.9.md) for cross-compilation (`USER_MODULE_NAME=8189es`), HAL SDIO ID patching (`scripts/patch-slimbox-hal.sh`), and SELinux-safe deployment notes.
+
 ---
 
 ## Module Configuration (`/etc/modprobe.d/s9082c.conf`)
