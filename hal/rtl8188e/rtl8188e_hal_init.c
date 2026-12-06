@@ -884,12 +884,12 @@ static s32 polling_fwdl_chksum(_adapter *adapter, u32 min_cnt, u32 timeout_ms)
 	do {
 		cnt++;
 		value32 = rtw_read32(adapter, REG_MCUFWDL);
-		if ((value32 & chk_bit) || RTW_CANNOT_IO(adapter))
+		if (value32 == 0xffffffff || (value32 & chk_bit) || RTW_CANNOT_IO(adapter))
 			break;
 		rtw_yield_os();
 	} while (rtw_get_passing_time_ms(start) < timeout_ms || cnt < min_cnt);
 
-	if (!(value32 & chk_bit))
+	if (value32 == 0xffffffff || !(value32 & chk_bit))
 		goto exit;
 
 	if (rtw_fwdl_test_trigger_chksum_fail())
@@ -915,6 +915,8 @@ static s32 _FWFreeToGo(_adapter *adapter, u32 min_cnt, u32 timeout_ms)
 
 	value32 = rtw_read32(adapter, REG_MCUFWDL);
 	RTW_INFO("_FWFreeToGo: initial REG_MCUFWDL=0x%08x\n", value32);
+	if (value32 == 0xffffffff)
+		goto exit;
 	if (is_s9082) {
 		value32 |= BIT6;
 		value32 &= ~BIT1;
@@ -931,12 +933,12 @@ static s32 _FWFreeToGo(_adapter *adapter, u32 min_cnt, u32 timeout_ms)
 	do {
 		cnt++;
 		value32 = rtw_read32(adapter, REG_MCUFWDL);
-		if ((value32 & ready_bit) || RTW_CANNOT_IO(adapter))
+		if (value32 == 0xffffffff || (value32 & ready_bit) || RTW_CANNOT_IO(adapter))
 			break;
 		rtw_yield_os();
 	} while (rtw_get_passing_time_ms(start) < timeout_ms || cnt < min_cnt);
 
-	if (!(value32 & ready_bit))
+	if (value32 == 0xffffffff || !(value32 & ready_bit))
 		goto exit;
 
 	if (rtw_fwdl_test_trigger_wintint_rdy_fail())
