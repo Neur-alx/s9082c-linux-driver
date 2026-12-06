@@ -17,6 +17,11 @@
 #include <drv_types.h>
 #include <hal_data.h>
 #include <platform_ops.h>
+#include <linux/mmc/sdio.h>
+
+#ifndef SDIO_CCCR_ABORT
+#define SDIO_CCCR_ABORT 0x06
+#endif
 
 #ifndef CONFIG_SDIO_HCI
 #error "CONFIG_SDIO_HCI shall be on!\n"
@@ -487,6 +492,49 @@ u32 sdio_init(struct dvobj_priv *dvobj)
 	psdio_data->block_transfer_len = 512;
 	psdio_data->tx_block_mode = 1;
 	psdio_data->rx_block_mode = 1;
+
+#ifdef CONFIG_PLATFORM_AML_S905
+	if (func->vendor == 0x02e7 && func->device == 0x9082 &&
+	    func->card && func->card->host) {
+		struct mmc_host *host = func->card->host;
+
+		if (host->ios.clock < 50000000 ||
+		    host->ios.power_mode != MMC_POWER_ON ||
+		    host->ios.bus_width != MMC_BUS_WIDTH_4) {
+			unsigned int target_clk = 50000000;
+			int f0_err = 0;
+			u8 cccr_val = 0;
+
+			if (host->f_max && host->f_max < target_clk)
+				target_clk = host->f_max;
+
+			cccr_val = sdio_f0_readb(func, SDIO_CCCR_IF, &f0_err);
+			if (!f0_err &&
+			    (cccr_val & SDIO_BUS_WIDTH_MASK) != SDIO_BUS_WIDTH_4BIT) {
+				cccr_val = (cccr_val & ~SDIO_BUS_WIDTH_MASK) |
+					   SDIO_BUS_WIDTH_4BIT;
+				sdio_f0_writeb(func, cccr_val, SDIO_CCCR_IF, &f0_err);
+			}
+
+			cccr_val = sdio_f0_readb(func, SDIO_CCCR_SPEED, &f0_err);
+			if (!f0_err && (cccr_val & SDIO_SPEED_SHS) &&
+			    !(cccr_val & SDIO_SPEED_EHS)) {
+				cccr_val |= SDIO_SPEED_EHS;
+				sdio_f0_writeb(func, cccr_val, SDIO_CCCR_SPEED, &f0_err);
+			}
+
+			RTW_INFO("S9082C: restoring SDIO host ios (clk %u -> %u Hz, pwr %u -> %u)\n",
+				 host->ios.clock, target_clk,
+				 host->ios.power_mode, MMC_POWER_ON);
+			host->ios.power_mode = MMC_POWER_ON;
+			host->ios.clock = target_clk;
+			host->ios.timing = MMC_TIMING_SD_HS;
+			host->ios.bus_width = MMC_BUS_WIDTH_4;
+			if (host->ops && host->ops->set_ios)
+				host->ops->set_ios(host, &host->ios);
+		}
+	}
+#endif
 
 	psdio_data->card = func->card;
 	psdio_data->timing = func->card->host->ios.timing;
@@ -1103,6 +1151,9 @@ static void rtw_dev_remove(struct sdio_func *func)
 	struct dvobj_priv *dvobj = sdio_get_drvdata(func);
 	struct pwrctrl_priv *pwrctl = dvobj_to_pwrctl(dvobj);
 	PADAPTER padapter = dvobj_get_primary_adapter(dvobj);
+#ifdef CONFIG_PLATFORM_AML_S905
+	u8 is_s9082 = (padapter && GET_HAL_DATA(padapter)) ? GET_HAL_DATA(padapter)->is_s9082 : 0;
+#endif
 
 
 
@@ -1156,7 +1207,21 @@ static void rtw_dev_remove(struct sdio_func *func)
 
 	sdio_dvobj_deinit(func);
 
+#ifdef CONFIG_PLATFORM_AML_S905
+	if (is_s9082) {
+		int reset_err = 0;
 
+		/*
+		 * Amlogic 4.9 sdio_reset_comm() only calls sdio_reset() for vendor
+		 * 0x024c/0x037a. Issue CCCR F0 soft-reset (RES bit) on unload so
+		 * subsequent Wi-Fi toggle re-initializes at 50 MHz 4-bit instead of
+		 * failing with -22 at 400 kHz.
+		 */
+		sdio_claim_host(func);
+		sdio_f0_writeb(func, 0x08, SDIO_CCCR_ABORT, &reset_err);
+		sdio_release_host(func);
+	}
+#endif
 }
 
 #ifdef CONFIG_SDIO_HOOK_DEV_SHUTDOWN

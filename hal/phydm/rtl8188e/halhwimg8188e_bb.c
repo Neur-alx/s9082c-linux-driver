@@ -1059,13 +1059,12 @@ odm_read_and_config_mp_8188e_agc_tab(struct dm_struct *dm)
 	HAL_DATA_TYPE *hal_data = dm->adapter ? GET_HAL_DATA(((PADAPTER)dm->adapter)) : NULL;
 	u32	array_len = sizeof(array_mp_8188e_agc_tab) / sizeof(u32);
 	const u32	*array = array_mp_8188e_agc_tab;
+	u32	v1 = 0, v2 = 0, pre_v1 = 0, pre_v2 = 0;
 
 	if (hal_data && hal_data->is_s9082) {
 		array_len = array_mp_s9082c_agc_tab_size;
 		array = array_mp_s9082c_agc_tab;
 	}
-
-	u32	v1 = 0, v2 = 0, pre_v1 = 0, pre_v2 = 0;
 
 	PHYDM_DBG(dm, ODM_COMP_INIT, "===> %s\n", __func__);
 
@@ -1681,13 +1680,12 @@ odm_read_and_config_mp_8188e_phy_reg(struct dm_struct *dm)
 	HAL_DATA_TYPE *hal_data = dm->adapter ? GET_HAL_DATA(((PADAPTER)dm->adapter)) : NULL;
 	u32	array_len = sizeof(array_mp_8188e_phy_reg) / sizeof(u32);
 	const u32	*array = array_mp_8188e_phy_reg;
+	u32	v1 = 0, v2 = 0, pre_v1 = 0, pre_v2 = 0;
 
 	if (hal_data && hal_data->is_s9082) {
 		array_len = array_mp_s9082c_phy_reg_size;
 		array = array_mp_s9082c_phy_reg;
 	}
-
-	u32	v1 = 0, v2 = 0, pre_v1 = 0, pre_v2 = 0;
 
 	PHYDM_DBG(dm, ODM_COMP_INIT, "===> %s\n", __func__);
 

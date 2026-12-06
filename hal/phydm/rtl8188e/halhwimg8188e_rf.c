@@ -707,13 +707,12 @@ odm_read_and_config_mp_8188e_radioa(struct dm_struct *dm)
 	HAL_DATA_TYPE *hal_data = dm->adapter ? GET_HAL_DATA(((PADAPTER)dm->adapter)) : NULL;
 	u32	array_len = sizeof(array_mp_8188e_radioa) / sizeof(u32);
 	const u32	*array = array_mp_8188e_radioa;
+	u32	v1 = 0, v2 = 0, pre_v1 = 0, pre_v2 = 0;
 
 	if (hal_data && hal_data->is_s9082) {
 		array_len = array_mp_s9082c_radioa_size;
 		array = array_mp_s9082c_radioa;
 	}
-
-	u32	v1 = 0, v2 = 0, pre_v1 = 0, pre_v2 = 0;
 
 	PHYDM_DBG(dm, ODM_COMP_INIT, "===> %s\n", __func__);
 

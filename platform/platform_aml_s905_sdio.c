@@ -34,7 +34,12 @@ int platform_wifi_power_on(void)
 	}
 #endif /* kernel < 3.14.0 */
 
-#if 0 /* Seems redundancy? Already done before insert driver */
+#if 0 /*
+       * Skip second power-cycle/reinit on S9082C: libwifi-hal-common-ext.so
+       * already initializes SDIO via /dev/wifi_power at 50 MHz 4-bit; Amlogic 4.9
+       * sdio_reset_comm() only calls sdio_reset() for vendor 0x024c/0x037a and
+       * otherwise aborts with -22, leaving 0x02e7 stuck at 400 kHz.
+       */
 	pr_info("######%s:\n", __func__);
 	extern_wifi_set_enable(0);
 	msleep(500);

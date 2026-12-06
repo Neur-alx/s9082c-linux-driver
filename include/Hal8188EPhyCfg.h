@@ -151,6 +151,7 @@ PHY_SetRFEReg_8188E(
 /*
  * BB/MAC/RF other monitor API
  *   */
+struct dm_struct;
 void phy_set_rf_path_switch_8188e(struct dm_struct	*phydm, bool		bMain);
 
 extern	void

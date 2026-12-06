@@ -2105,10 +2105,11 @@ KSRC := $(DIR_LINUX)
 endif
 
 ifeq ($(CONFIG_PLATFORM_AML_S905), y)
-ccflags-y += -DCONFIG_PLATFORM_AML_S905
+ccflags-y += -DCONFIG_PLATFORM_AML_S905 -DCONFIG_PLATFORM_ANDROID
+ccflags-y += -Wno-unused-function
 ccflags-y += -fno-pic
 # default setting for Android
-#ccflags-y += -DCONFIG_CONCURRENT_MODE
+ccflags-y += -DCONFIG_CONCURRENT_MODE
 ccflags-y += -DCONFIG_IOCTL_CFG80211
 ccflags-y += -DRTW_USE_CFG80211_STA_EVENT
 # default setting for Android 5.x and later
@@ -2119,12 +2120,10 @@ ccflags-y += -DCONFIG_PLATFORM_OPS
 _PLATFORM_FILES += platform/platform_aml_s905_sdio.o
 endif
 
-ARCH ?= arm64
-CROSS_COMPILE ?= /4.4_S905L_8822bs_compile/gcc-linaro-aarch64-linux-gnu-4.9-2014.09_linux/bin/aarch64-linux-gnu-
+ARCH ?= arm
+CROSS_COMPILE ?= arm-linux-gnueabihf-
 ifndef KSRC
-KSRC := /4.4_S905L_8822bs_compile/common
-# To locate output files in a separate directory.
-KSRC += O=/4.4_S905L_8822bs_compile/KERNEL_OBJ
+KSRC := /lib/modules/$(shell uname -r)/build
 endif
 
 ifeq ($(CONFIG_RTL8822B), y)
@@ -2379,6 +2378,8 @@ clean:
 	rm -fr .tmp_versions
 endif
 
+ifneq ($(CONFIG_PLATFORM_AML_S905), y)
 # For compatibility with kernels prior to 2.6.24.
 EXTRA_CFLAGS += $(ccflags-y)
 EXTRA_LDFLAGS += $(ldflags-y)
+endif

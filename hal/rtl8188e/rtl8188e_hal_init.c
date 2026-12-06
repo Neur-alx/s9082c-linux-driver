@@ -2926,8 +2926,10 @@ static s32 _LLTWrite(PADAPTER padapter, u32 address, u32 data)
 
 		count = 20;
 		do {
+			u32 w2;
+
 			value = rtw_read32(padapter, 0x41e0);
-			u32 w2 = ((value & 0x55555555) << 1) | ((value & 0xaaaaaaaa) >> 1);
+			w2 = ((value & 0x55555555) << 1) | ((value & 0xaaaaaaaa) >> 1);
 			if (((w2 >> 24) & 3) == 0)
 				break;
 			rtw_udelay_os(5);
