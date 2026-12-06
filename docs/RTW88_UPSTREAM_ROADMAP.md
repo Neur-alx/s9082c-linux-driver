@@ -13,7 +13,7 @@ Following upstream discussion on `linux-wireless@vger.kernel.org` with Realtek m
 | **MAC Layer** | Proprietary hybrid stack in `core/` | Upstream Linux `mac80211` subsystem |
 | **Bus Interface** | Custom SDIO wrapper in `os_dep/linux/sdio_intf.c` | `rtw88_sdio.c` with `struct rtw_chip_ops` SDIO hooks |
 | **802.11 Protocol** | Internal station/AP state machine | Handled by `cfg80211` and `mac80211` |
-| **Firmware** | Embedded C byte array | `request_firmware("rtw88/s9082c_fw.bin")` (headerless 8051) |
+| **Firmware** | `request_firmware("rtlwifi/rtl8188eufw.bin")` + embedded 8188EU fallback | `request_firmware("rtlwifi/rtl8188eufw.bin")` (on-the-fly nibble-swap) |
 | **Register Tables** | `hal/rtl8188e/hal8188e_s9082c_tables.c` | `rtws9082c_table.c` / `rtws9082c_table.h` |
 
 ---
@@ -25,7 +25,7 @@ The prepared patch series on `rtw-s9082c` (8 bisectable commits on top of `upstr
 ### A. Core Hooks (Commits 1–5)
 * **BT coexistence guards:** `rtw_coex_supported()` in `coex.h`/`coex.c`/`main.c`, plus `NULL` guards in `rtw_load_table()` and `rtw_phy_pwr_track()`.
 * **Bit-reversed MAC register helpers:** `select BITREV` for `RTW88_CORE`, `mac_reg_bitrev` in `struct rtw_chip_info`, and `rtw_mac_{read,write}*` in `hci.h` for runtime MAC registers (`RCR`, `TCR`, `CAM`/`SECCFG`, `EDCA`, `RRSR`, `BSSID` upper bytes, `AID`, beacon/control, `TXOP`, `TXPAUSE`).
-* **Efuse, FW, TRX, H2C hooks:** `dump_physical_efuse`, `download_fw`, `init_trx_cfg`, `send_h2c_cmd` in `struct rtw_chip_ops`, and `fw_no_hdr` in `struct rtw_chip_info`.
+* **Efuse, FW, TRX, H2C hooks:** `dump_physical_efuse`, `download_fw`, `init_trx_cfg`, `send_h2c_cmd` in `struct rtw_chip_ops`.
 * **TX/RX descriptor & report hooks:** `fill_txdesc`, `query_rx_desc`, `rx_rpt_handle` in `struct rtw_chip_ops`, `rpt_sel` in `struct rtw_rx_pkt_stat`, and `rtw_tx_report_ack()` in `tx.c`.
 * **SDIO hooks & RX alignment:** `sdio_to_bus_offset`, `sdio_get_tx_addr`, `sdio_check_tx_credits`, `sdio_fixup_val`, `sdio_enable_rx_agg` in `struct rtw_chip_ops`, and `sdio_rx_align` in `struct rtw_chip_info`.
 
@@ -37,7 +37,7 @@ The prepared patch series on `rtw-s9082c` (8 bisectable commits on top of `upstr
 ### C. Silicon-Specific Quirks
 * **Bit-reversed registers:** `mac_reg_bitrev = true` for MAC registers; `s9082c_read_bbreg()` / `s9082c_write_bbreg()` with `s9082c_is_nd_bbreg()` exceptions for BB/RF.
 * **SDIO quirks:** 4-bit nibble permutation (`s9082c_sdio_fixup_val()`), local bus offset `0x2000` / MAC offset `0x4000` (`s9082c_sdio_to_bus_offset()`), and `sdio_rx_align = 128`.
-* **PLL & Firmware:** `VAL_S9082C_PLL_FIX` (`0xac82`) written to `REG_AFE_XTAL_CTRL + 2`; headerless 8051 firmware (`fw_no_hdr = true`); 32-byte TX / 24-byte RX descriptors with `TX_REPORT1`/`TX_REPORT2` handling.
+* **PLL & Firmware:** `VAL_S9082C_PLL_FIX` (`0xac82`) written to `REG_AFE_XTAL_CTRL + 2`; standard `rtlwifi/rtl8188eufw.bin` loaded with 32-byte header validation and on-the-fly nibble-swap; 32-byte TX / 24-byte RX descriptors with `TX_REPORT1`/`TX_REPORT2` handling.
 
 ---
 

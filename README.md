@@ -37,8 +37,9 @@ While the S9082C shares architectural similarities with Realtek RTL8189ES / RTL8
 ### 4. Dynamic Rate Adaptation (PHYDM)
 * Dynamic rate adaptation and real-time channel estimation are fully integrated (`rtw_s9082_disable_phydm=0`), allowing seamless modulation scaling between MCS0 and MCS7 based on signal quality.
 
-### 5. Microcode Implementation
-* The 8051 MCU microcode (`s9082c_fw_nic`) is embedded as a source-level array (`hal/rtl8188e/hal8188e_s9082c_fw.c`), enabling self-contained DKMS compilation without external `/lib/firmware` dependencies.
+### 5. Microcode Implementation (Blob-Free with Zero-Dependency Fallback)
+* The proprietary S9082C firmware blob has been completely removed. At load time, the driver requests the standard upstream `rtlwifi/rtl8188eufw.bin` image via `request_firmware()`, validates its 32-byte header (`0x88E0`), and performs an on-the-fly payload nibble-swap in `_BlockWrite()` without mutating the source buffer.
+* If `/lib/firmware/rtlwifi/rtl8188eufw.bin` is missing on minimal images, the driver automatically falls back to the embedded standard Realtek RTL8188EU firmware (`hal/rtl8188e/hal8188e_t_fw.c`), preserving zero-dependency DKMS builds.
 
 ---
 
@@ -181,7 +182,7 @@ Key considerations for porting S9082C support into `rtw88`:
 1. **Framework Differences:** `rtw88` utilizes mac80211 for MLME, scan, and rate control, whereas vendor out-of-tree drivers maintain their own internal 802.11 state machine.
 2. **RF Synthesizer Initialization:** The `0x4026` (`0xac82`) register write must be integrated into the baseband PLL power-up sequence for the S9082C SDIO ID (`02E7:9082`).
 3. **EFUSE Transformation:** The 16-bit OTP bit-reversal routines documented in this repository provide the basis for parsing factory calibration tables within mac80211 calibration paths.
-4. **Firmware Decoupling:** For mainline acceptance, the MCU microcode blob must be packaged as an external binary file within the `linux-firmware` repository.
+4. **Firmware Decoupling:** Uses standard `rtlwifi/rtl8188eufw.bin` from `linux-firmware` with on-the-fly nibble-swapping, eliminating the need for any new proprietary firmware blob in `linux-firmware`.
 
 ---
 

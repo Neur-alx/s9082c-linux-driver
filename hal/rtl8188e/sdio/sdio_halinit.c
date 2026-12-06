@@ -1588,8 +1588,8 @@ static u32 rtl8188es_hal_init(PADAPTER padapter)
 	/* pHalData->PreRpwmVal = PlatformEFSdioLocalCmd52Read1Byte(Adapter, SDIO_REG_HRPWM1)&0x80; */
 
 	if (!pHalData->fw_ractrl) {
-		/* enable Tx report. */
-		rtw_write8(padapter,  REG_FWHW_TXQ_CTRL + 1, pHalData->is_s9082 ? 0xf0 : 0x0F);
+		/* enable Tx report (include MGMT CCX TX report bit 0x08 on S9082C). */
+		rtw_write8(padapter, REG_FWHW_TXQ_CTRL + 1, pHalData->is_s9082 ? 0xf8 : 0x0F);
 		/* tynli_test_tx_report. */
 		rtw_write16(padapter, REG_TX_RPT_TIME, pHalData->is_s9082 ? 0xbc0f : 0x3DF0);
 	}
