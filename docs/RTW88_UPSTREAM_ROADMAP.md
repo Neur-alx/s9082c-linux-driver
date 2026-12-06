@@ -46,7 +46,7 @@ The prepared patch series on `rtw-s9082c` (8 bisectable commits on top of `upstr
 1. **Milestone 1 — Table Extraction & `rtw88` Port (Done):**
    * Extracted S9082C tables and implemented `rtw88_s9082c` + `rtw88_s9082cs` on `rtw-s9082c`.
    * Verified bisectability, `W=1 C=1` `sparse`, `arm64` cross-compile, `checkpatch.pl --strict`, and `no-s9082c` config matrix in CI.
-2. **Milestone 2 — Hardware Verification (Pending):**
-   * Runtime testing on Amlogic S905X / S905W hardware (probe, firmware load, association, TX/RX, down/up).
-3. **Milestone 3 — Upstream Submission (Pending):**
-   * Address RFC review feedback and submit tested patch series to `linux-wireless@vger.kernel.org`.
+2. **Milestone 2 — Hardware Verification (Done):**
+   * Verified on Amlogic S905X (ARM64) hardware (probe, `rtlwifi/rtl8188eufw.bin` load, WPA2 association, isolated bidirectional `iperf3` ~28 MBit/s RX / ~25 MBit/s TX, `down/up`, `modprobe -r`/`modprobe`).
+3. **Milestone 3 — Upstream Submission (Done — `[PATCH rtw-next v1 0/8]`):**
+   * Addressed RFC review feedback and submitted the 8-patch series to `linux-wireless@vger.kernel.org`: [lore.kernel.org thread](https://lore.kernel.org/linux-wireless/010001a24b236dcc-2fd75adb-7f89-4008-85ef-d63251ae478d-000000@email.amazonses.com/).
