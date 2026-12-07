@@ -134,14 +134,9 @@
 #define CONFIG_TX_AGGREGATION
 /* #define CONFIG_SDIO_TX_TASKLET */
 #define CONFIG_SDIO_RX_COPY
-#define CONFIG_SDIO_TX_ENABLE_AVAL_INT
+/* S9082C hardware does not generate SDIO_HISR_AVAL IRQ; keep SEMA active to avoid RTWHALXT spin */
+/* #define CONFIG_SDIO_TX_ENABLE_AVAL_INT */
 #define SDIO_FREE_XMIT_BUF_SEMA
-
-#if defined(CONFIG_PLATFORM_AML_S905) || defined(CONFIG_PLATFORM_ANDROID)
-/* Match stock vendor driver: S9082C does not service SDIO AVAL IRQ */
-#undef CONFIG_SDIO_TX_ENABLE_AVAL_INT
-#undef SDIO_FREE_XMIT_BUF_SEMA
-#endif
 /*
  * Others
  */
