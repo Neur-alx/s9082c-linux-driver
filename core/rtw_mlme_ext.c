@@ -14368,7 +14368,7 @@ static u8 rtw_scan_backop_decision(_adapter *adapter)
 }
 #endif
 
-#define SCANNING_TIMEOUT_EX	2000
+#define SCANNING_TIMEOUT_EX	6000
 u32 rtw_scan_timeout_decision(_adapter *padapter)
 {
 	u32 back_op_times= 0;
@@ -15038,6 +15038,120 @@ void sitesurvey_set_offch_state(_adapter *adapter, u8 scan_state)
 	_exit_critical_mutex(&rfctl->offch_mutex, NULL);
 }
 
+static void sitesurvey_finish_complete(_adapter *padapter, bool send_surveydone)
+{
+	struct mlme_ext_priv *pmlmeext = &padapter->mlmeextpriv;
+	struct ss_res *ss = &pmlmeext->sitesurvey_res;
+	u8 state = mlmeext_scan_state(pmlmeext);
+	u8 val8;
+#ifdef CONFIG_P2P
+	struct wifidirect_info *pwdinfo = &padapter->wdinfo;
+#endif
+
+	_cancel_timer_ex(&pmlmeext->survey_timer);
+
+	if (state == SCAN_DISABLE) {
+		if (adapter_to_rfctl(padapter)->offch_state != OFFCHS_NONE)
+			sitesurvey_set_offch_state(padapter, SCAN_DISABLE);
+		pmlmeext->scan_abort = _FALSE;
+		rtw_mi_os_xmit_schedule(padapter);
+		return;
+	}
+
+	if (state == SCAN_START
+	    || (state == SCAN_PS_ANNC_WAIT && mlmeext_scan_next_state(pmlmeext) == SCAN_ENTER)) {
+#ifdef CONFIG_RTW_CFGVENDOR_RANDOM_MAC_OUI
+		rtw_hal_set_hw_mac_addr(padapter, adapter_mac_addr(padapter));
+#endif
+#ifdef CONFIG_MCC_MODE
+		if (!rtw_hal_set_mcc_setting_scan_complete(padapter))
+#endif
+		{
+			rtw_hal_macid_wakeup_all_used(padapter);
+			rtw_ps_annc(padapter, 0);
+		}
+		rtw_rx_ampdu_apply(padapter);
+		mlmeext_set_scan_state(pmlmeext, SCAN_DISABLE);
+		pmlmeext->scan_abort = _FALSE;
+		if (send_surveydone)
+			report_surveydone_event(padapter, ss->acs);
+		rtw_mi_os_xmit_schedule(padapter);
+		return;
+	}
+
+#ifdef CONFIG_RTW_CFGVENDOR_RANDOM_MAC_OUI
+	rtw_hal_set_hw_mac_addr(padapter, adapter_mac_addr(padapter));
+#endif
+#ifdef CONFIG_P2P
+	if (rtw_p2p_chk_state(pwdinfo, P2P_STATE_SCAN)
+	    || rtw_p2p_chk_state(pwdinfo, P2P_STATE_FIND_PHASE_SEARCH)) {
+#ifdef CONFIG_CONCURRENT_MODE
+		if (pwdinfo->driver_interface == DRIVER_WEXT) {
+			if (rtw_mi_check_status(padapter, MI_LINKED))
+				_set_timer(&pwdinfo->ap_p2p_switch_timer, 500);
+		}
+#endif
+		rtw_p2p_set_state(pwdinfo, rtw_p2p_pre_state(pwdinfo));
+	}
+	rtw_p2p_findphase_ex_set(pwdinfo, P2P_FINDPHASE_EX_NONE);
+#endif /* CONFIG_P2P */
+
+	/* switch channel */
+	survey_done_set_ch_bw(padapter);
+
+	sitesurvey_set_msr(padapter, _FALSE);
+
+	val8 = 0; /* survey done */
+	rtw_hal_set_hwreg(padapter, HW_VAR_MLME_SITESURVEY, (u8 *)(&val8));
+
+	/* turn on phy-dynamic functions */
+	rtw_phydm_ability_restore(padapter);
+
+	pmlmeext->sitesurvey_res.state = SCAN_COMPLETE;
+	sitesurvey_set_igi(padapter);
+
+#ifdef CONFIG_MCC_MODE
+	/* start MCC fail, then tx null data */
+	if (!rtw_hal_set_mcc_setting_scan_complete(padapter))
+#endif
+	{
+		rtw_hal_macid_wakeup_all_used(padapter);
+		rtw_ps_annc(padapter, 0);
+	}
+
+	/* apply rx ampdu setting */
+	rtw_rx_ampdu_apply(padapter);
+
+	mlmeext_set_scan_state(pmlmeext, SCAN_DISABLE);
+	pmlmeext->scan_abort = _FALSE;
+
+	if (send_surveydone) {
+		report_surveydone_event(padapter, ss->acs);
+#ifdef CONFIG_RTW_ACS
+		if (IS_ACS_ENABLE(padapter))
+			rtw_acs_select_best_chan(padapter);
+#endif
+#if defined(CONFIG_BACKGROUND_NOISE_MONITOR) && defined(DBG_NOISE_MONITOR)
+		if (IS_NM_ENABLE(padapter))
+			rtw_noise_info_dump(RTW_DBGDUMP, padapter);
+#endif
+		issue_action_BSSCoexistPacket(padapter);
+		issue_action_BSSCoexistPacket(padapter);
+		issue_action_BSSCoexistPacket(padapter);
+#ifdef CONFIG_RTW_80211K
+		if (ss->token)
+			rm_post_event(padapter, ss->token, RM_EV_survey_done);
+#endif /* CONFIG_RTW_80211K */
+	}
+
+	rtw_mi_os_xmit_schedule(padapter);
+}
+
+void rtw_scan_timeout_cleanup_hdl(_adapter *padapter)
+{
+	sitesurvey_finish_complete(padapter, _FALSE);
+}
+
 u8 sitesurvey_cmd_hdl(_adapter *padapter, u8 *pbuf)
 {
 	struct sitesurvey_parm	*pparm = (struct sitesurvey_parm *)pbuf;
@@ -15071,6 +15185,17 @@ u8 sitesurvey_cmd_hdl(_adapter *padapter, u8 *pbuf)
 	if (mlmeext_scan_state(pmlmeext) != mlmeext_scan_next_state(pmlmeext))
 		mlmeext_set_scan_state(pmlmeext, mlmeext_scan_next_state(pmlmeext));
 
+	if (mlmeext_scan_state(pmlmeext) != SCAN_DISABLE
+	    && mlmeext_scan_state(pmlmeext) != SCAN_PROCESS
+	    && pmlmeext->scan_abort == _TRUE
+#ifdef CONFIG_P2P
+	    && rtw_p2p_chk_state(pwdinfo, P2P_STATE_NONE)
+#endif
+	   ) {
+		sitesurvey_finish_complete(padapter, check_fwstate(&padapter->mlmepriv, _FW_UNDER_SURVEY));
+		return H2C_SUCCESS;
+	}
+
 operation_by_state:
 	switch (mlmeext_scan_state(pmlmeext)) {
 
@@ -15078,6 +15203,8 @@ operation_by_state:
 		/*
 		* SW parameter initialization
 		*/
+		if (!check_fwstate(&padapter->mlmepriv, _FW_UNDER_SURVEY))
+			return H2C_SUCCESS;
 
 		sitesurvey_res_reset(padapter, pparm);
 		mlmeext_set_scan_state(pmlmeext, SCAN_START);
@@ -15114,6 +15241,15 @@ operation_by_state:
 
 		/* clear HW TX queue before scan */
 		rtw_hal_set_hwreg(padapter, HW_VAR_CHECK_TXBUF, 0);
+
+		if (pmlmeext->scan_abort == _TRUE
+#ifdef CONFIG_P2P
+		    && rtw_p2p_chk_state(pwdinfo, P2P_STATE_NONE)
+#endif
+		   ) {
+			sitesurvey_finish_complete(padapter, check_fwstate(&padapter->mlmepriv, _FW_UNDER_SURVEY));
+			return H2C_SUCCESS;
+		}
 
 		rtw_hal_macid_sleep_all_used(padapter);
 
@@ -15300,6 +15436,15 @@ operation_by_state:
 		/* clear HW TX queue before scan */
 		rtw_hal_set_hwreg(padapter, HW_VAR_CHECK_TXBUF, 0);
 
+		if (pmlmeext->scan_abort == _TRUE
+#ifdef CONFIG_P2P
+		    && rtw_p2p_chk_state(pwdinfo, P2P_STATE_NONE)
+#endif
+		   ) {
+			sitesurvey_finish_complete(padapter, check_fwstate(&padapter->mlmepriv, _FW_UNDER_SURVEY));
+			return H2C_SUCCESS;
+		}
+
 		rtw_hal_macid_sleep_all_used(padapter);
 		if (mlmeext_chk_scan_backop_flags(pmlmeext, SS_BACKOP_PS_ANNC)
 			&& rtw_ps_annc(padapter, 1)
@@ -15373,71 +15518,7 @@ operation_by_state:
 #endif /* CONFIG_P2P */
 
 	case SCAN_COMPLETE:
-#ifdef CONFIG_RTW_CFGVENDOR_RANDOM_MAC_OUI
-		rtw_hal_set_hw_mac_addr(padapter, adapter_mac_addr(padapter));
-#endif
-#ifdef CONFIG_P2P
-		if (rtw_p2p_chk_state(pwdinfo, P2P_STATE_SCAN)
-		    || rtw_p2p_chk_state(pwdinfo, P2P_STATE_FIND_PHASE_SEARCH)
-		   ) {
-#ifdef CONFIG_CONCURRENT_MODE
-			if (pwdinfo->driver_interface == DRIVER_WEXT) {
-				if (rtw_mi_check_status(padapter, MI_LINKED))
-					_set_timer(&pwdinfo->ap_p2p_switch_timer, 500);
-			}
-#endif
-
-			rtw_p2p_set_state(pwdinfo, rtw_p2p_pre_state(pwdinfo));
-		}
-		rtw_p2p_findphase_ex_set(pwdinfo, P2P_FINDPHASE_EX_NONE);
-#endif /* CONFIG_P2P */
-
-		/* switch channel */
-		survey_done_set_ch_bw(padapter);
-
-		sitesurvey_set_msr(padapter, _FALSE);
-
-		val8 = 0; /* survey done */
-		rtw_hal_set_hwreg(padapter, HW_VAR_MLME_SITESURVEY, (u8 *)(&val8));
-
-		/* turn on phy-dynamic functions */
-		rtw_phydm_ability_restore(padapter);
-
-		sitesurvey_set_igi(padapter);
-
-#ifdef CONFIG_MCC_MODE
-		/* start MCC fail, then tx null data */
-		if (!rtw_hal_set_mcc_setting_scan_complete(padapter))
-#endif
-		{
-			rtw_hal_macid_wakeup_all_used(padapter);
-			rtw_ps_annc(padapter, 0);
-		}
-
-		/* apply rx ampdu setting */
-		rtw_rx_ampdu_apply(padapter);
-
-		mlmeext_set_scan_state(pmlmeext, SCAN_DISABLE);
-
-		report_surveydone_event(padapter, ss->acs);
-#ifdef CONFIG_RTW_ACS
-		if (IS_ACS_ENABLE(padapter))
-			rtw_acs_select_best_chan(padapter);
-#endif
-
-#if defined(CONFIG_BACKGROUND_NOISE_MONITOR) && defined(DBG_NOISE_MONITOR)
-		if (IS_NM_ENABLE(padapter))
-			rtw_noise_info_dump(RTW_DBGDUMP, padapter);
-#endif
-		issue_action_BSSCoexistPacket(padapter);
-		issue_action_BSSCoexistPacket(padapter);
-		issue_action_BSSCoexistPacket(padapter);
-
-#ifdef CONFIG_RTW_80211K
-		if (ss->token)
-			rm_post_event(padapter, ss->token, RM_EV_survey_done);
-#endif /* CONFIG_RTW_80211K */
-
+		sitesurvey_finish_complete(padapter, check_fwstate(&padapter->mlmepriv, _FW_UNDER_SURVEY));
 		break;
 	}
 

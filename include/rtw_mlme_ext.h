@@ -594,6 +594,7 @@ static inline u8 check_mlmeinfo_state(struct mlme_ext_priv *plmeext, sint state)
 }
 
 void sitesurvey_set_offch_state(_adapter *adapter, u8 scan_state);
+void rtw_scan_timeout_cleanup_hdl(_adapter *padapter);
 
 #define mlmeext_msr(mlmeext) ((mlmeext)->mlmext_info.state & 0x03)
 #define mlmeext_scan_state(mlmeext) ((mlmeext)->sitesurvey_res.state)

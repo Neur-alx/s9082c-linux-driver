@@ -1531,9 +1531,13 @@ u8 _rtw_sitesurvey_condition_check(const char *caller, _adapter *adapter, bool c
 				caller, ADPT_ARG(adapter), pmlmepriv->fw_state);
 			ss_condition = SS_DENY_SELF_AP_UNDER_LINKING;
 			goto _exit;
-		} else if (check_fwstate(pmlmepriv, _FW_UNDER_SURVEY) == _TRUE) {
-			RTW_INFO("%s ("ADPT_FMT") : scan abort!!AP mode under survey (fwstate=0x%x)\n",
-				caller, ADPT_ARG(adapter), pmlmepriv->fw_state);
+		} else if (check_fwstate(pmlmepriv, _FW_UNDER_SURVEY) == _TRUE
+			|| mlmeext_scan_state(&adapter->mlmeextpriv) != SCAN_DISABLE
+			|| adapter_to_rfctl(adapter)->offch_state != OFFCHS_NONE) {
+			RTW_INFO("%s ("ADPT_FMT") : scan abort!!AP mode under survey (fwstate=0x%x, scan_state=%u, offch=%u)\n",
+				caller, ADPT_ARG(adapter), pmlmepriv->fw_state,
+				mlmeext_scan_state(&adapter->mlmeextpriv),
+				adapter_to_rfctl(adapter)->offch_state);
 			ss_condition = SS_DENY_SELF_AP_UNDER_SURVEY;
 			goto _exit;
 		}
@@ -1543,9 +1547,13 @@ u8 _rtw_sitesurvey_condition_check(const char *caller, _adapter *adapter, bool c
 				caller, ADPT_ARG(adapter), pmlmepriv->fw_state);
 			ss_condition = SS_DENY_SELF_STA_UNDER_LINKING;
 			goto _exit;
-		} else if (check_fwstate(pmlmepriv, _FW_UNDER_SURVEY) == _TRUE) {
-			RTW_INFO("%s ("ADPT_FMT") : scan abort!!STA mode under survey (fwstate=0x%x)\n",
-				caller, ADPT_ARG(adapter), pmlmepriv->fw_state);
+		} else if (check_fwstate(pmlmepriv, _FW_UNDER_SURVEY) == _TRUE
+			|| mlmeext_scan_state(&adapter->mlmeextpriv) != SCAN_DISABLE
+			|| adapter_to_rfctl(adapter)->offch_state != OFFCHS_NONE) {
+			RTW_INFO("%s ("ADPT_FMT") : scan abort!!STA mode under survey (fwstate=0x%x, scan_state=%u, offch=%u)\n",
+				caller, ADPT_ARG(adapter), pmlmepriv->fw_state,
+				mlmeext_scan_state(&adapter->mlmeextpriv),
+				adapter_to_rfctl(adapter)->offch_state);
 			ss_condition = SS_DENY_SELF_STA_UNDER_SURVEY;
 			goto _exit;
 		}
@@ -3087,6 +3095,12 @@ void rtw_scan_timeout_handler(void *ctx)
 #if defined(CONFIG_CONCURRENT_MODE) && defined(CONFIG_IOCTL_CFG80211)
 	rtw_cfg80211_indicate_scan_done_for_buddy(adapter, _TRUE);
 #endif
+
+	if (mlmeext_scan_state(&adapter->mlmeextpriv) != SCAN_DISABLE
+	    || adapter_to_rfctl(adapter)->offch_state != OFFCHS_NONE) {
+		adapter->mlmeextpriv.scan_abort = _TRUE;
+		rtw_scan_timeout_cleanup_cmd(adapter);
+	}
 }
 
 void rtw_mlme_reset_auto_scan_int(_adapter *adapter, u8 *reason)

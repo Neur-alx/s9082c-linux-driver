@@ -289,6 +289,11 @@ void rtw_os_xmit_schedule(_adapter *padapter)
 {
 #if defined(CONFIG_SDIO_HCI) || defined(CONFIG_GSPI_HCI)
 	_adapter *pri_adapter;
+#ifndef CONFIG_SDIO_TX_TASKLET
+	_irqL irqL;
+	struct xmit_priv *pxmitpriv;
+	s32 pending;
+#endif
 
 	if (!padapter)
 		return;
@@ -297,6 +302,14 @@ void rtw_os_xmit_schedule(_adapter *padapter)
 	if (_rtw_queue_empty(&padapter->xmitpriv.pending_xmitbuf_queue) == _FALSE)
 		_rtw_up_sema(&pri_adapter->xmitpriv.xmit_sema);
 
+#ifndef CONFIG_SDIO_TX_TASKLET
+	pxmitpriv = &padapter->xmitpriv;
+	_enter_critical_bh(&pxmitpriv->lock, &irqL);
+	pending = rtw_txframes_pending(padapter);
+	_exit_critical_bh(&pxmitpriv->lock, &irqL);
+	if (pending)
+		_rtw_up_sema(&pxmitpriv->SdioXmitSema);
+#endif
 
 #else
 	_irqL  irqL;
