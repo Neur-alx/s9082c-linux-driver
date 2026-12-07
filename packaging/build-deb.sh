@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-VERSION="1.1.0"
+VERSION="1.1.1"
 WORK_DIR="$(mktemp -d)"
 PKG_DIR="${WORK_DIR}/s9082c-dkms_${VERSION}_all"
 rm -rf "${WORK_DIR}"
@@ -16,7 +16,7 @@ cp s9082c.conf "${PKG_DIR}/etc/modprobe.d/s9082c.conf"
 
 cat << 'CTRL_EOF' > "${PKG_DIR}/DEBIAN/control"
 Package: s9082c-dkms
-Version: 1.1.0
+Version: 1.1.1
 Section: kernel
 Priority: optional
 Architecture: all
@@ -33,9 +33,9 @@ cat << 'POST_EOF' > "${PKG_DIR}/DEBIAN/postinst"
 set -e
 case "$1" in
     configure)
-        dkms add -m s9082c -v 1.1.0 || true
-        dkms build -m s9082c -v 1.1.0 || true
-        dkms install -m s9082c -v 1.1.0 || true
+        dkms add -m s9082c -v 1.1.1 || true
+        dkms build -m s9082c -v 1.1.1 || true
+        dkms install -m s9082c -v 1.1.1 || true
     ;;
 esac
 exit 0
@@ -47,7 +47,7 @@ cat << 'PRE_EOF' > "${PKG_DIR}/DEBIAN/prerm"
 set -e
 case "$1" in
     remove|upgrade|deconfigure)
-        dkms remove -m s9082c -v 1.1.0 --all || true
+        dkms remove -m s9082c -v 1.1.1 --all || true
     ;;
 esac
 exit 0
