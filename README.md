@@ -42,20 +42,21 @@ While the S9082C shares architectural similarities with Realtek RTL8189ES / RTL8
 * The proprietary S9082C firmware blob (`hal8188e_s9082c_fw.c/.h`) has been completely removed. At load time, the driver requests the standard upstream `rtlwifi/rtl8188eufw.bin` image via `request_firmware()`, validates its 32-byte header (`0x88E0`), and performs an on-the-fly payload nibble-swap in `_BlockWrite()` without mutating the source buffer.
 * If `/lib/firmware/rtlwifi/rtl8188eufw.bin` is absent on minimal images, the driver automatically falls back to the embedded standard Realtek RTL8188EU firmware (`hal/rtl8188e/hal8188e_t_fw.c`), preserving zero-dependency DKMS builds.
 
-### 6. Power-Down Sequence, SDIO CMD52 Hardening & Bus-Error Guards
+### 6. Power-Down Sequence, SDIO CMD52 Hardening & TX FIFO Deadlock Fix
 * **Clean Card Disable Flow (`s9082c_card_disable_flow`):** Implements the full S9082C power-off sequence in `hal_poweroff_8188es()` (skipping `REG_RSV_CTRL=0x0E` and using CMD52 on `0x2086`), enabling reliable `ip link set wlan0 down/up`, `modprobe -r`/`modprobe`, and warm-reboot `mmc0` SDIO re-initialization.
 * **Hardened SDIO CMD52 Rules:** Enforces CMD52 for SDIO-Local (`0x2000..0x2fff`), FW-Window (`0x15000..0x15fff`), and low-MAC (`< 0x100`) accesses while preserving CMD53 for BB/RF-SIPI (`0x14100..0x14eff`).
 * **Bus-Error Guards & MGMT TX Reports:** Adds `0xffffffff` poll-abort guards in EFUSE/FWDL polling loops and enables the MGMT CCX TX report bit (`REG_FWHW_TXQ_CTRL + 1 = 0xf8`).
+* **TX FIFO Deadlock Fix (`v1.1.1`):** Disables unsupported `SDIO_HISR_AVAL` interrupt waits (`CONFIG_SDIO_TX_ENABLE_AVAL_INT`) while keeping `SDIO_FREE_XMIT_BUF_SEMA` active and using stepped TX polling backoff (`50/150/500 µs`) in `_dequeue_writeport()`, eliminating `alloc xmitbuf fail` stalls under sustained RX load.
 
 ---
 
 ## Verified Benchmarks & CI
 
-* **Hardware-verified on Amlogic S905X (ARM64, Linux 6.12)**, associated with a 2.4 GHz WPA2-CCMP access point (isolated `wlan0` traffic):
+* **Hardware-verified on Amlogic S905X (ARM64, Linux 6.12, `v1.1.1`)**, associated with a 2.4 GHz WPA2-CCMP access point (isolated `wlan0` traffic):
 
 | Metric | Measured Value | Details |
 | :--- | :--- | :--- |
-| **Sustained TCP Throughput** | **~26 – 31 MBit/s** | Bidirectional `iperf3` (~26.1 MBit/s RX / ~30.9 MBit/s TX, 0 TCP retransmits) |
+| **Sustained TCP Throughput** | **~25 – 27 MBit/s RX / up to ~45 MBit/s TX** | Isolated `iperf3` (stable 75 s sustained RX @ ~25–27 MBit/s, TX up to ~45.1 MBit/s, 0 TX-FIFO stalls) |
 | **PHY Rate** | **72.2 MBit/s** | 802.11n Wi-Fi 4 (20 MHz bandwidth, MCS7, SGI) |
 | **Round-Trip Latency** | **~9 – 12 ms** | Average ICMP ping over isolated `wlan0` |
 | **Packet Loss** | **0.0%** | 0% ping loss across `down/up`, `modprobe -r`/`modprobe`, and warm reboots |
@@ -93,7 +94,7 @@ cd s9082c-linux-driver
 ./packaging/build-deb.sh
 
 # 2. Install package (automatically triggers DKMS build for current kernel)
-sudo dpkg -i s9082c-dkms_1.1.0_all.deb
+sudo dpkg -i s9082c-dkms_1.1.1_all.deb
 sudo apt-get install -f
 
 # 3. Load driver

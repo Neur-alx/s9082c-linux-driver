@@ -60,7 +60,7 @@ Amlogic's `/vendor/lib/libwifi-hal-common-ext.so` maps SDIO ID `"8179"` (Entry 1
 
 Two platform-specific adjustments in `s9082c-linux-driver` (scoped to `CONFIG_PLATFORM_AML_S905` / `CONFIG_PLATFORM_ANDROID`) are required for full-rate 50 MHz operation and clean Wi-Fi toggles on Amlogic Android 9 (`4.9.y`):
 
-1. **SDIO TX Polling (`include/autoconf.h`):** Undefines `CONFIG_SDIO_TX_ENABLE_AVAL_INT` and `SDIO_FREE_XMIT_BUF_SEMA` so the driver uses the polling TX drain path (matching the stock vendor driver), preventing `xmit_buf` exhaustion/stalls because S9082C does not service the SDIO AVAL interrupt.
+1. **SDIO TX Polling (`include/autoconf.h`, `hal/rtl8188e/sdio/rtl8189es_xmit.c`):** `CONFIG_SDIO_TX_ENABLE_AVAL_INT` is now disabled globally because S9082C does not generate `SDIO_HISR_AVAL` interrupts (preventing TX FIFO deadlocks under sustained RX load), while `SDIO_FREE_XMIT_BUF_SEMA` remains enabled on all platforms to avoid `RTWHALXT` busy-spinning, paired with stepped TX polling backoff (`50/150/500 µs`).
 2. **50 MHz Toggle Recovery (`os_dep/linux/sdio_intf.c`, `platform/platform_aml_s905_sdio.c`):**
    - `platform_wifi_power_on()` skips the redundant second `sdio_reinit()` since `libwifi-hal-common-ext.so` already toggles `/dev/wifi_power`.
    - On `svc wifi disable`, `rtw_dev_remove()` issues a CCCR F0 soft-reset (`SDIO_CCCR_ABORT` `0x08`).
