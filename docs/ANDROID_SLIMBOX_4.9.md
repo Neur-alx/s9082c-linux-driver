@@ -70,7 +70,7 @@ Two platform-specific adjustments in `s9082c-linux-driver` (scoped to `CONFIG_PL
 
 ## 5. Verified Test Results (SlimBOX ATV 9.21, Kernel `4.9.113`)
 
-- **Auto-Probe & Cold Boot:** Loaded cleanly at boot via patched `libwifi-hal-common-ext.so`, detected `SDIO 02E7:9082`, read factory MAC `b4:04:18:4f:30:a3`, initialized SDIO at **`50000000 Hz`** (`sd high-speed`, 4-bit), downloaded `rtlwifi/rtl8188eufw.bin` (`FWDL success` in **`1052 ms`**), **0 Wi-Fi SELinux `avc: denied`** entries, **0 SDIO errors**.
+- **Auto-Probe & Cold Boot:** Loaded cleanly at boot via patched `libwifi-hal-common-ext.so`, detected `SDIO 02E7:9082`, read factory MAC `b4:04:18:xx:xx:xx`, initialized SDIO at **`50000000 Hz`** (`sd high-speed`, 4-bit), downloaded `rtlwifi/rtl8188eufw.bin` (`FWDL success` in **`1052 ms`**), **0 Wi-Fi SELinux `avc: denied`** entries, **0 SDIO errors**.
 - **Isolated `wlan0` Latency & 32 MB TCP Throughput:**
   - **Ping (`20` packets):** **20/20 (0% loss)**, RTT min/avg/max `1.790 / 5.260 / 21.032 ms`.
   - **32 MB RX:** **`39.57 MBit/s`** (`6.784 s`, `free_xmitbuf_cnt=16`, `PUBQ=119`).
